@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bookmark Cleaner — Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d1117;
+      --surface: #161b27;
+      --surface2: #1c2333;
+      --border: #21293a;
+      --border2: #2a3347;
+      --text: #e2e8f0;
+      --text-muted: #64748b;
+      --text-sub: #94a3b8;
+      --accent: #3b82f6;
+      --accent2: #6366f1;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --success: #22c55e;
+      --radius: 10px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: 14px;
+    }
+
+    /* ---- TOPBAR ---- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      background: #0d111799;
+      backdrop-filter: blur(12px);
+      z-index: 100;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand svg { width: 30px; height: 30px; }
+
+    .brand-name {
+      font-size: 17px;
+      font-weight: 700;
+      color: #f1f5f9;
+      letter-spacing: -0.3px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .scanned-at {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* ---- SUMMARY CHIPS ---- */
+    .summary-bar {
+      display: flex;
+      gap: 12px;
+      padding: 20px 32px 0;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      min-width: 160px;
+    }
+
+    .chip-icon { font-size: 18px; }
+
+    .chip-body { }
+
+    .chip-value {
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .chip-value.danger { color: var(--danger); }
+    .chip-value.warn   { color: var(--warn); }
+    .chip-value.safe   { color: var(--success); }
+
+    .chip-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* ---- LAYOUT ---- */
+    .main {
+      padding: 20px 32px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* ---- SECTION ---- */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .section-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: #f1f5f9;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: var(--surface2);
+      color: var(--text-sub);
+    }
+
+    .section-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* ---- TABLE ---- */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    thead th {
+      background: var(--surface2);
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+    }
+
+    thead th:first-child { width: 36px; padding-left: 12px; }
+
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background 0.1s;
+    }
+
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: var(--surface2); }
+    tbody tr.selected { background: #1e2d44; }
+
+    tbody td {
+      padding: 10px 14px;
+      vertical-align: middle;
+    }
+
+    tbody td:first-child { padding-left: 12px; }
+
+    .bm-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 300px;
+    }
+
+    .bm-url {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 360px;
+    }
+
+    .bm-url a {
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+
+    .bm-url a:hover { color: var(--accent); text-decoration: underline; }
+
+    .bm-path {
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 200px;
+    }
+
+    .status-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 99px;
+    }
+
+    .status-badge.keep   { background: #1e3a1e; color: var(--success); }
+    .status-badge.dupe   { background: #3a2a1e; color: var(--warn); }
+    .status-badge.dead   { background: #3a1e1e; color: var(--danger); }
+
+    /* ---- CHECKBOX ---- */
+    input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    /* ---- BUTTONS ---- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 7px;
+      border: none;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.15s, background 0.15s;
+    }
+
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) { background: #2563eb; }
+
+    .btn-danger {
+      background: #3a1e1e;
+      color: var(--danger);
+      border: 1px solid #5a2020;
+    }
+
+    .btn-danger:hover:not(:disabled) { background: #4a2020; }
+
+    .btn-ghost {
+      background: var(--surface2);
+      color: var(--text-sub);
+      border: 1px solid var(--border2);
+    }
+
+    .btn-ghost:hover:not(:disabled) { background: var(--border2); color: var(--text); }
+
+    .btn-export {
+      background: #1e2a1e;
+      color: var(--success);
+      border: 1px solid #254025;
+    }
+
+    .btn-export:hover:not(:disabled) { background: #253525; }
+
+    /* ---- EMPTY STATE ---- */
+    .empty-state {
+      padding: 32px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .empty-state .icon { font-size: 32px; margin-bottom: 8px; }
+
+    /* ---- TOAST ---- */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #1e2533;
+      border: 1px solid var(--border2);
+      border-radius: var(--radius);
+      padding: 12px 18px;
+      font-size: 13px;
+      color: var(--text);
+      box-shadow: 0 8px 32px #00000066;
+      transform: translateY(20px);
+      opacity: 0;
+      transition: all 0.25s ease;
+      z-index: 9999;
+      max-width: 320px;
+    }
+
+    #toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* ---- CONFIRM MODAL ---- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: #00000099;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-backdrop.hidden { display: none; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border2);
+      border-radius: 14px;
+      padding: 28px 28px 24px;
+      width: 100%;
+      max-width: 420px;
+      box-shadow: 0 20px 60px #00000088;
+    }
+
+    .modal h2 {
+      font-size: 17px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-bottom: 10px;
+    }
+
+    .modal p {
+      font-size: 14px;
+      color: var(--text-sub);
+      line-height: 1.6;
+      margin-bottom: 20px;
+    }
+
+    .modal p strong { color: var(--text); }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    /* Select all row */
+    .select-all-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--surface2);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .select-all-bar label { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+
+    .selected-count {
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--text-sub);
+    }
+
+    .no-results {
+      padding: 12px 32px;
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Topbar -->
+<div class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Bookmark Cleaner">
+      <rect width="28" height="28" rx="7" fill="#1e2a3f"/>
+      <path d="M8 7h12v16l-6-4-6 4V7z" stroke="#3b82f6" stroke-width="1.5" stroke-linejoin="round" fill="none"/>
+      <path d="M11 12h6M11 15h4" stroke="#6366f1" stroke-width="1.2" stroke-linecap="round"/>
+      <circle cx="20" cy="8" r="1.5" fill="#22c55e"/>
+    </svg>
+    <span class="brand-name">Bookmark Cleaner</span>
+  </div>
+  <div class="topbar-actions">
+    <span class="scanned-at" id="scanned-at"></span>
+    <button class="btn btn-export" id="btn-export">⬇ Export Backup</button>
+    <button class="btn btn-ghost" id="btn-rescan">🔄 Re-scan</button>
+  </div>
+</div>
+
+<!-- Summary chips -->
+<div class="summary-bar">
+  <div class="chip">
+    <span class="chip-icon">🔁</span>
+    <div class="chip-body">
+      <div class="chip-value warn" id="chip-dup">0</div>
+      <div class="chip-label">Duplicate bookmarks</div>
+    </div>
+  </div>
+  <div class="chip">
+    <span class="chip-icon">💀</span>
+    <div class="chip-body">
+      <div class="chip-value danger" id="chip-dead">0</div>
+      <div class="chip-label">Dead / unreachable links</div>
+    </div>
+  </div>
+  <div class="chip">
+    <span class="chip-icon">📁</span>
+    <div class="chip-body">
+      <div class="chip-value warn" id="chip-empty">0</div>
+      <div class="chip-label">Empty folders</div>
+    </div>
+  </div>
+</div>
+
+<!-- Main content -->
+<div class="main">
+
+  <!-- DUPLICATES SECTION -->
+  <div id="section-dup">
+    <div class="section-header">
+      <div class="section-title">🔁 Duplicates <span class="badge" id="badge-dup">0</span></div>
+      <div class="section-actions">
+        <button class="btn btn-ghost" id="btn-select-all-dup">Select All Duplicates</button>
+        <button class="btn btn-danger" id="btn-delete-dup" disabled>🗑 Delete Selected</button>
+      </div>
+    </div>
+    <div class="table-wrap" id="dup-table-wrap">
+      <div class="empty-state"><div class="icon">✅</div>No duplicate bookmarks found.</div>
+    </div>
+  </div>
+
+  <!-- DEAD LINKS SECTION -->
+  <div id="section-dead">
+    <div class="section-header">
+      <div class="section-title">💀 Dead Links <span class="badge" id="badge-dead">0</span></div>
+      <div class="section-actions">
+        <button class="btn btn-ghost" id="btn-select-all-dead">Select All Dead</button>
+        <button class="btn btn-danger" id="btn-delete-dead" disabled>🗑 Delete Selected</button>
+      </div>
+    </div>
+    <div class="table-wrap" id="dead-table-wrap">
+      <div class="empty-state"><div class="icon">✅</div>No dead links found.</div>
+    </div>
+  </div>
+
+  <!-- EMPTY FOLDERS SECTION -->
+  <div id="section-empty">
+    <div class="section-header">
+      <div class="section-title">📁 Empty Folders <span class="badge" id="badge-empty">0</span></div>
+      <div class="section-actions">
+        <button class="btn btn-ghost" id="btn-select-all-empty">Select All</button>
+        <button class="btn btn-danger" id="btn-delete-empty" disabled>🗑 Delete Selected</button>
+      </div>
+    </div>
+    <div class="table-wrap" id="empty-table-wrap">
+      <div class="empty-state"><div class="icon">✅</div>No empty folders found.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<!-- Confirm Modal -->
+<div class="modal-backdrop hidden" id="modal-backdrop">
+  <div class="modal">
+    <h2 id="modal-title">Confirm Deletion</h2>
+    <p id="modal-body"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="modal-cancel">Cancel</button>
+      <button class="btn btn-danger" id="modal-confirm">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script src="../bookmarks-core.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>
