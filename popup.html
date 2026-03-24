@@ -218,6 +218,35 @@
       font-size: 11px;
       color: #64748b;
     }
+
+    .scan-hint {
+      font-size: 10px;
+      color: #475569;
+      text-align: center;
+      padding: 2px 0 4px;
+    }
+
+    .schedule-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 0 0;
+    }
+
+    .schedule-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #64748b;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .schedule-label input[type="checkbox"] {
+      accent-color: #3b82f6;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -268,12 +297,19 @@
 
 <div class="actions">
   <div class="scan-status" id="scan-status">Run a scan to see issues in your bookmarks.</div>
+  <p class="scan-hint">Scan runs in the background — safe to close this popup.</p>
   <button class="btn btn-primary" id="btn-scan">
     <span>🔍</span> Scan Bookmarks
   </button>
   <button class="btn btn-secondary" id="btn-dashboard" disabled>
     <span>📋</span> Review &amp; Clean Up
   </button>
+  <div class="schedule-row">
+    <label class="schedule-label" title="Automatically scan bookmarks every day in the background">
+      <input type="checkbox" id="chk-auto-scan">
+      Auto-scan daily in background
+    </label>
+  </div>
 </div>
 
 <div id="scanning-overlay">

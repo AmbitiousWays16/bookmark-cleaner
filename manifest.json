@@ -5,7 +5,8 @@
   "description": "Find and remove duplicate bookmarks, dead links, and empty folders.",
   "permissions": [
     "bookmarks",
-    "storage"
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
     "<all_urls>"
