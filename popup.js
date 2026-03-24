@@ -10,87 +10,135 @@ const overlayProgress = document.getElementById('overlay-progress');
 const loadingBar = document.getElementById('loading-bar');
 const loadingFill = document.getElementById('loading-fill');
 const loadingText = document.getElementById('loading-text');
+const chkAutoScan = document.getElementById('chk-auto-scan');
+
+// Maximum age (ms) before a stored scanProgress is considered stale (service worker may have died).
+// Chrome MV3 service workers are kept alive by active fetch/message operations, so long scans can
+// run for many minutes before timing out — 15 minutes is a safe upper bound for detecting orphans.
+const SCAN_TIMEOUT_MS = 15 * 60 * 1000;
+
+// How many minutes between automatic background scans (1 day = 1440 min).
+const DAILY_INTERVAL_MINUTES = 1440;
+
+let scanPollInterval = null;
 
 function setCount(el, n) {
   el.textContent = n;
   el.className = 'stat-count' + (n > 0 ? (el === countDead ? ' danger' : ' warn') : ' safe');
 }
 
-// Load cached results on open
-chrome.storage.local.get(['scanResults'], ({ scanResults }) => {
-  if (scanResults) {
-    setCount(countDup, scanResults.dupCount || 0);
-    setCount(countDead, scanResults.deadCount || 0);
-    setCount(countEmpty, scanResults.emptyCount || 0);
-    const total = (scanResults.dupCount || 0) + (scanResults.deadCount || 0) + (scanResults.emptyCount || 0);
-    scanStatus.textContent = total > 0
-      ? `${total} issue${total !== 1 ? 's' : ''} found — review in dashboard.`
-      : 'No issues found. Your bookmarks look clean!';
-    btnDashboard.disabled = total === 0;
-  }
-});
-
-btnScan.addEventListener('click', async () => {
+// ---- Progress polling ----
+function startProgressPolling() {
+  if (scanPollInterval) return;
+  overlay.classList.add('visible');
   btnScan.disabled = true;
   btnDashboard.disabled = true;
-  overlay.classList.add('visible');
-  overlayLabel.textContent = 'Loading bookmarks…';
-  overlayProgress.textContent = '';
 
-  try {
-    const tree = await chrome.bookmarks.getTree();
-    const { bookmarks, folders } = flattenTree(tree);
+  scanPollInterval = setInterval(() => {
+    chrome.storage.local.get(['scanProgress', 'scanResults'], ({ scanProgress, scanResults }) => {
+      if (!scanProgress) {
+        // Scan completed successfully
+        stopProgressPolling();
+        overlay.classList.remove('visible');
+        btnScan.disabled = false;
+        if (scanResults) updateUIWithResults(scanResults);
+        return;
+      }
 
+      // Detect stale progress (service worker died mid-scan)
+      const age = Date.now() - (scanProgress.startedAt || 0);
+      if (age > SCAN_TIMEOUT_MS) {
+        chrome.storage.local.remove('scanProgress');
+        stopProgressPolling();
+        overlay.classList.remove('visible');
+        btnScan.disabled = false;
+        scanStatus.textContent = 'Background scan timed out. Click to scan again.';
+        return;
+      }
+
+      if (scanProgress.phase === 'error') {
+        chrome.storage.local.remove('scanProgress');
+        stopProgressPolling();
+        overlay.classList.remove('visible');
+        btnScan.disabled = false;
+        scanStatus.textContent = 'Scan failed: ' + (scanProgress.error || 'Unknown error');
+        return;
+      }
+
+      updateProgressDisplay(scanProgress);
+    });
+  }, 500);
+}
+
+function stopProgressPolling() {
+  if (scanPollInterval) {
+    clearInterval(scanPollInterval);
+    scanPollInterval = null;
+  }
+}
+
+function updateProgressDisplay(progress) {
+  if (progress.phase === 'loading') {
+    overlayLabel.textContent = 'Loading bookmarks…';
+    overlayProgress.textContent = '';
+  } else if (progress.phase === 'analyzing') {
     overlayLabel.textContent = 'Finding duplicates & empty folders…';
-    const dupGroups = findDuplicates(bookmarks);
-    const emptyFolders = findEmptyFolders(tree);
-    const dupCount = dupGroups.reduce((s, g) => s + g.length - 1, 0); // extra copies
+    overlayProgress.textContent = '';
+  } else if (progress.phase === 'checking') {
+    overlayLabel.textContent = `Checking ${progress.total} links for dead URLs…`;
+    overlayProgress.textContent = progress.total > 0 ? `${progress.checked} / ${progress.total} checked` : '';
+  }
+}
 
-    overlayLabel.textContent = `Checking ${bookmarks.length} links for dead URLs…`;
+function updateUIWithResults(scanResults) {
+  setCount(countDup, scanResults.dupCount || 0);
+  setCount(countDead, scanResults.deadCount || 0);
+  setCount(countEmpty, scanResults.emptyCount || 0);
+  const total = (scanResults.dupCount || 0) + (scanResults.deadCount || 0) + (scanResults.emptyCount || 0);
+  scanStatus.textContent = total > 0
+    ? `${total} issue${total !== 1 ? 's' : ''} found — review in dashboard.`
+    : 'No issues found. Your bookmarks look clean!';
+  btnDashboard.disabled = total === 0;
+}
 
-    let deadLinks = [];
-    if (bookmarks.length > 0) {
-      deadLinks = await findDeadLinks(bookmarks, (checked, total) => {
-        overlayProgress.textContent = `${checked} / ${total} checked`;
-      });
-    }
-
-    overlay.classList.remove('visible');
-
-    // Store full results for dashboard
-    const results = {
-      dupGroups,
-      dupCount,
-      deadLinks,
-      deadCount: deadLinks.length,
-      emptyFolders,
-      emptyCount: emptyFolders.length,
-      scannedAt: Date.now()
-    };
-
-    await chrome.storage.local.set({ scanResults: results });
-
-    setCount(countDup, dupCount);
-    setCount(countDead, deadLinks.length);
-    setCount(countEmpty, emptyFolders.length);
-
-    const total = dupCount + deadLinks.length + emptyFolders.length;
-    if (total > 0) {
-      scanStatus.textContent = `${total} issue${total !== 1 ? 's' : ''} found — review in dashboard.`;
-      btnDashboard.disabled = false;
+// ---- Load state on popup open ----
+chrome.storage.local.get(['scanResults', 'scanProgress', 'scanScheduleMinutes'], ({ scanResults, scanProgress, scanScheduleMinutes }) => {
+  if (scanProgress && scanProgress.phase !== 'error') {
+    const age = Date.now() - (scanProgress.startedAt || 0);
+    if (age <= SCAN_TIMEOUT_MS) {
+      // A background scan is running — resume monitoring
+      startProgressPolling();
     } else {
-      scanStatus.textContent = 'No issues found. Your bookmarks look clean!';
-      btnDashboard.disabled = true;
+      // Stale — clean up silently
+      chrome.storage.local.remove('scanProgress');
     }
-  } catch (err) {
-    overlay.classList.remove('visible');
-    scanStatus.textContent = 'Scan failed: ' + err.message;
+  } else if (scanResults) {
+    updateUIWithResults(scanResults);
   }
 
-  btnScan.disabled = false;
+  if (chkAutoScan) {
+    chkAutoScan.checked = !!scanScheduleMinutes;
+  }
 });
 
+// ---- Scan button: delegates to background service worker ----
+btnScan.addEventListener('click', () => {
+  chrome.runtime.sendMessage({ type: 'START_BACKGROUND_SCAN' }, (response) => {
+    // response.alreadyRunning is true if a scan was already in progress
+    startProgressPolling();
+  });
+});
+
+// ---- Dashboard button ----
 btnDashboard.addEventListener('click', () => {
   chrome.tabs.create({ url: chrome.runtime.getURL('pages/dashboard.html') });
   window.close();
 });
+
+// ---- Auto-scan schedule toggle ----
+if (chkAutoScan) {
+  chkAutoScan.addEventListener('change', () => {
+    const intervalMinutes = chkAutoScan.checked ? DAILY_INTERVAL_MINUTES : 0;
+    chrome.runtime.sendMessage({ type: 'SET_SCAN_SCHEDULE', intervalMinutes });
+  });
+}
